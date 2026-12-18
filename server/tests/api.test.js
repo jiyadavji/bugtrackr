@@ -11,6 +11,7 @@ const TEST_URI = process.env.MONGO_URI_TEST || 'mongodb://127.0.0.1:27017/bugtra
 let token;
 let projectId;
 let ticketId;
+let secondTicketId;
 let userId;
 
 const auth = () => ({ Authorization: `Bearer ${token}` });
@@ -96,6 +97,7 @@ describe('Projects', () => {
     const list = await request(app).get('/api/projects').set(auth());
     expect(list.status).toBe(200);
     expect(list.body.projects).toHaveLength(1);
+    expect(list.body.projects[0].ticketCount).toBe(0);
   });
 
   test('invalid project id returns 400', async () => {
@@ -116,6 +118,17 @@ describe('Projects', () => {
       .get(`/api/projects/${projectId}`)
       .set({ Authorization: `Bearer ${other.body.token}` });
     expect(res.status).toBe(403);
+  });
+});
+
+describe('Users', () => {
+  test('list users omits email addresses', async () => {
+    const res = await request(app).get('/api/users').set(auth());
+
+    expect(res.status).toBe(200);
+    const user = res.body.users.find((listedUser) => listedUser._id === userId);
+    expect(user.name).toBe('Ravi');
+    expect(user.email).toBeUndefined();
   });
 });
 
@@ -152,6 +165,20 @@ describe('Tickets', () => {
       .send({ title: 'Slow API', priority: 'high', assignee: userId });
     expect(res.status).toBe(201);
     expect(res.body.ticket.assignee.name).toBe('Ravi');
+    secondTicketId = res.body.ticket._id;
+
+    const projects = await request(app).get('/api/projects').set(auth());
+    expect(projects.body.projects.find((project) => project._id === projectId).ticketCount).toBe(2);
+  });
+
+  test('ticket counts are independent per project', async () => {
+    const emptyProject = await request(app).post('/api/projects').set(auth()).send({ name: 'Empty project' });
+    expect(emptyProject.status).toBe(201);
+
+    const res = await request(app).get('/api/projects').set(auth());
+    expect(res.status).toBe(200);
+    expect(res.body.projects.find((project) => project._id === projectId).ticketCount).toBe(2);
+    expect(res.body.projects.find((project) => project._id === emptyProject.body.project._id).ticketCount).toBe(0);
   });
 
   test('filter tickets by priority', async () => {
@@ -190,6 +217,14 @@ describe('Tickets', () => {
     expect(res.status).toBe(200);
     const again = await request(app).delete(`/api/tickets/${ticketId}`).set(auth());
     expect(again.status).toBe(404);
+
+    let projects = await request(app).get('/api/projects').set(auth());
+    expect(projects.body.projects.find((project) => project._id === projectId).ticketCount).toBe(1);
+
+    const deleteLast = await request(app).delete(`/api/tickets/${secondTicketId}`).set(auth());
+    expect(deleteLast.status).toBe(200);
+    projects = await request(app).get('/api/projects').set(auth());
+    expect(projects.body.projects.find((project) => project._id === projectId).ticketCount).toBe(0);
   });
 });
 

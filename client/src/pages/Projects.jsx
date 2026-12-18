@@ -68,6 +68,7 @@ export default function Projects() {
             <div key={p._id} className="card">
               <h3>{p.name}</h3>
               <p className="muted">{p.description || 'No description'}</p>
+              <p className="muted">{p.ticketCount} {p.ticketCount === 1 ? 'ticket' : 'tickets'}</p>
               <div className="actions">
                 <Link className="btn" to={`/projects/${p._id}`}>Open board</Link>
                 <button className="btn btn-danger" onClick={() => remove(p)}>Delete</button>

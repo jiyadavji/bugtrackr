@@ -14,7 +14,21 @@ async function getOwnedProject(projectId, userId) {
 exports.getOwnedProject = getOwnedProject;
 
 exports.listProjects = asyncHandler(async (req, res) => {
-  const projects = await Project.find({ owner: req.user._id }).sort('-createdAt');
+  const ownedProjects = await Project.find({ owner: req.user._id }).sort('-createdAt');
+  const ticketCounts = ownedProjects.length
+    ? await Ticket.aggregate([
+        { $match: { project: { $in: ownedProjects.map((project) => project._id) } } },
+        { $group: { _id: '$project', count: { $sum: 1 } } },
+      ])
+    : [];
+  const countsByProject = ticketCounts.reduce((counts, item) => {
+    counts[item._id.toString()] = item.count;
+    return counts;
+  }, {});
+  const projects = ownedProjects.map((project) => ({
+    ...project.toObject(),
+    ticketCount: countsByProject[project._id.toString()] || 0,
+  }));
   res.json({ success: true, projects });
 });
 
